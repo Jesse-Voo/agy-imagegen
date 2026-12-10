@@ -9,7 +9,9 @@
 Ask for an image in plain English. Get a file on disk.
 
 ![platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6)
-![shell: PowerShell](https://img.shields.io/badge/shell-PowerShell-5391FE)
+![platform: macOS](https://img.shields.io/badge/platform-macOS-000000)
+![platform: Linux](https://img.shields.io/badge/platform-Linux-FCC624?logo=linux&logoColor=black)
+![shell: PowerShell | bash](https://img.shields.io/badge/shell-PowerShell%20%7C%20bash-5391FE)
 ![license: MIT](https://img.shields.io/badge/license-MIT-green)
 
 </div>
@@ -48,6 +50,12 @@ Ask for an image in plain English. Get a file on disk.
 
 If you don't say where to save, it picks a sensible default folder and a readable filename, so the image never ends up lost in an internal cache.
 
+### New in 1.5
+
+- **macOS and Linux**, with the same flags, backends and stdout contract as Windows. One bash script (`generate-image.sh`) covers both; Windows keeps `generate-image.ps1`.
+- **Where agy lives:** `agy` on `PATH`, otherwise `~/.local/bin/agy` (the [official installer](https://antigravity.google/docs/getting-started) location). Conversation images are read from `~/.gemini/antigravity-cli/brain`.
+- **Saved API keys:** macOS Keychain, or Linux Secret Service (`secret-tool`) when a keyring answers. If neither is available, the key is stored in a file mode `0600` (`~/Library/Application Support/agy-imagegen/` on macOS, `$XDG_CONFIG_HOME/agy-imagegen` or `~/.config/agy-imagegen` on Linux). Environment variables still win.
+
 ### New in 1.2
 
 - **More models:** `gemini` (Gemini API + Imagen), `openai` (API key), `pollinations` (free, no key) and `local`, plus `-Model` to pick a specific model.
@@ -63,7 +71,7 @@ If you don't say where to save, it picks a sensible default folder and a readabl
 
 ## How it works
 
-The helper script, `generate-image.ps1`, has three modes:
+The helper script (`generate-image.ps1` on Windows, `generate-image.sh` on macOS and Linux) has three modes:
 
 | Mode | What it does |
 | --- | --- |
@@ -86,24 +94,58 @@ This project avoids that: the agent only generates the image, and the wrapper sc
 
 ## Requirements
 
-- Windows 10/11 with PowerShell 5.1+ (or PowerShell 7)
-- At least one image backend, installed **and signed in**:
-  - [Antigravity CLI](https://antigravity.google) (`agy`) for Gemini. Run `agy` once interactively to log in.
-  - A Google AI Studio key for the `gemini` backend, or an OpenAI API key for the `openai` backend: sign in once with `-Login`, or set the environment variable.
-  - Or nothing at all: `pollinations` is free with no key.
-  - Optionally a local OpenAI-compatible image server (`IMAGEGEN_LOCAL_URL`).
-- An agent to run the skill in: [Claude Code](https://claude.com/claude-code), Codex or Antigravity
-- Node.js 18+ (only for the optional MCP server)
+On every platform, at least one image backend:
+
+- [Antigravity CLI](https://antigravity.google) (`agy`) for Gemini. Run `agy` once interactively to log in.
+- A Google AI Studio key for the `gemini` backend, or an OpenAI API key for the `openai` backend: sign in once with `-Login`, or set the environment variable.
+- Or nothing at all: `pollinations` is free with no key.
+- Optionally a local OpenAI-compatible image server (`IMAGEGEN_LOCAL_URL`).
+- An agent to run the skill in: [Claude Code](https://claude.com/claude-code), Codex or Antigravity.
+- Node.js 18+ only for the optional MCP server. The macOS/Linux script also uses Node if `python3` and `jq` are both missing.
+
+### Windows
+
+- Windows 10/11 with PowerShell 5.1+ (or PowerShell 7).
+
+### macOS
+
+- macOS 13 or later. bash 3.2 (the bash that ships with macOS) is enough; your Terminal app can be zsh.
+- `curl` (built in).
+- `python3`, Node.js 18+, or `jq`, so the script can read and write JSON.
+- Image format conversion and JPEG previews use the built-in `sips`. ImageMagick or `ffmpeg` are used when `sips` is not what you want, and are optional.
+- Install `agy` with the official installer. It lands at `~/.local/bin/agy` and does not edit your `PATH`:
+
+```bash
+curl -fsSL https://antigravity.google/cli/install.sh | bash
+# bash or zsh, then open a new terminal:
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+```
+
+### Linux
+
+- bash, `curl`, and `python3` or Node.js 18+ or `jq`.
+- To convert between PNG, JPEG, BMP and GIF, or to make the JPEG preview, install ImageMagick (`magick` or `convert`) or `ffmpeg`. Saving a PNG that is already a PNG needs neither.
+- Optional: `secret-tool` (libsecret) plus a keyring daemon, so `-Login` stores the API key in Secret Service instead of a mode-0600 file.
+- Same `agy` installer as macOS. On bash, add `~/.local/bin` in `~/.bashrc` the same way (the line above, with `~/.bashrc`).
 
 ## Install
 
 ### Antigravity (agy)
 
-From a clone of this repo:
+From a clone of this repo.
+
+Windows (PowerShell):
 
 ```powershell
 git clone https://github.com/Jesse-Voo/agy-imagegen
 agy plugin install .\agy-imagegen\plugins\agy-imagegen
+```
+
+macOS or Linux:
+
+```bash
+git clone https://github.com/Jesse-Voo/agy-imagegen
+agy plugin install ./agy-imagegen/plugins/agy-imagegen
 ```
 
 Then ask agy for an image. It uses its own image tool and the skill places the file where you asked. In an interactive session agy asks you to approve the final copy command. In headless mode (`agy -p`) that approval can't be given, so the image is generated but stays in agy's own folder unless you add an allow rule for the helper script to agy's `permissions.allow` settings.
@@ -135,12 +177,25 @@ enabled = true
 
 ### As a plain skill
 
-Copy the skill folder into your agent's skills directory (Claude Code shown):
+Copy the skill folder into your agent's skills directory.
+
+Windows (PowerShell):
 
 ```powershell
 git clone https://github.com/Jesse-Voo/agy-imagegen
 Copy-Item -Recurse agy-imagegen\plugins\agy-imagegen\skills\image-generation $HOME\.claude\skills\
 ```
+
+macOS or Linux (bash or zsh):
+
+```bash
+git clone https://github.com/Jesse-Voo/agy-imagegen
+mkdir -p ~/.claude/skills
+cp -R agy-imagegen/plugins/agy-imagegen/skills/image-generation ~/.claude/skills/
+chmod +x ~/.claude/skills/image-generation/scripts/generate-image.sh
+```
+
+`chmod +x` lets you run the script directly. Claude is told to call it as `bash generate-image.sh`, which also works if the executable bit was lost. The script file is LF-only; do not convert it to CRLF.
 
 ### On claude.ai
 
@@ -150,11 +205,23 @@ claude.ai skills run in a cloud sandbox that has neither your PC nor `agy`, so t
 
 For clients that speak MCP but not skills:
 
+Windows (PowerShell):
+
 ```powershell
 cd agy-imagegen\plugins\agy-imagegen\mcp
 npm install
 claude mcp add generate-image -- node "$PWD\index.js"
 ```
+
+macOS or Linux:
+
+```bash
+cd agy-imagegen/plugins/agy-imagegen/mcp
+npm install
+claude mcp add generate-image -- node "$PWD/index.js"
+```
+
+The server runs `generate-image.ps1` on Windows and `generate-image.sh` everywhere else.
 
 This exposes two tools:
 
@@ -168,19 +235,40 @@ This exposes two tools:
 Just ask:
 
 - *"Generate a logo for my coffee shop, flat vector style."*
-- *"Draw a cozy cabin at night and save it to `C:\Users\me\Pictures\cabin.png`."*
+- *"Draw a cozy cabin at night and save it to `C:\Users\me\Pictures\cabin.png`."* (or `~/Pictures/cabin.png` on macOS and Linux)
 - *"Make a pixel-art sword with OpenAI."* or *"...with Imagen"* or *"...with something free."* (Claude Code picks the backend you name.)
 
 ### Signing in (for the `openai` and `gemini` backends)
 
+Windows (PowerShell):
+
 ```powershell
+$gen = ".\plugins\agy-imagegen\skills\image-generation\scripts\generate-image.ps1"
 & $gen -Login                    # OpenAI: paste your API key once (platform.openai.com/api-keys)
 & $gen -Login -Provider gemini   # Gemini: key from aistudio.google.com/apikey
 & $gen -Check                    # shows: openai: available (saved sign-in ...)
-& $gen -Logout    # remove the saved key
+& $gen -Logout                   # remove the saved key
 ```
 
-This is a key-based sign-in: OpenAI does not offer a "Sign in with ChatGPT" flow for third-party tools to the Images API, so the script never touches Codex's or ChatGPT's own tokens. The key is encrypted with Windows DPAPI (readable only by your Windows user) in `%APPDATA%\agy-imagegen\<provider>.key`. For a piped sign-in, send the key on stdin: `$key | & $gen -Login`.
+macOS or Linux:
+
+```bash
+gen="./plugins/agy-imagegen/skills/image-generation/scripts/generate-image.sh"
+bash "$gen" -Login                    # OpenAI
+bash "$gen" -Login -Provider gemini   # Gemini
+bash "$gen" -Check
+bash "$gen" -Logout -Provider openai
+```
+
+This is a key-based sign-in: OpenAI does not offer a "Sign in with ChatGPT" flow for third-party tools to the Images API, so the script never touches Codex's or ChatGPT's own tokens.
+
+| Platform | Where the saved key goes |
+| --- | --- |
+| Windows | Encrypted with DPAPI (your Windows user only) in `%APPDATA%\agy-imagegen\<provider>.key` |
+| macOS | Login Keychain, service `agy-imagegen`, account `openai` or `gemini`. The item is created so later headless reads do not pop a dialog. If `security` is missing, a mode-0600 file under `~/Library/Application Support/agy-imagegen/` |
+| Linux | Secret Service via `secret-tool` (service `agy-imagegen`, username `openai` or `gemini`) when that answers within a few seconds. Otherwise a mode-0600 file under `${XDG_CONFIG_HOME:-~/.config}/agy-imagegen/` |
+
+`OPENAI_API_KEY` and `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) still override a saved key. For a piped sign-in, send the key on stdin: `printf '%s\n' "$key" | bash "$gen" -Login` (PowerShell: `$key | & $gen -Login`). `-NoVerify` saves without calling the API.
 
 ### From PowerShell
 
@@ -207,6 +295,36 @@ $gen = ".\plugins\agy-imagegen\skills\image-generation\scripts\generate-image.ps
 ```
 
 The saved path is printed as the last line of output.
+
+### From bash (macOS and Linux)
+
+Same flags as PowerShell. Long options (`--description`, `--backend`, `--output-path`, ...) are accepted too.
+
+```bash
+gen="./plugins/agy-imagegen/skills/image-generation/scripts/generate-image.sh"
+
+bash "$gen" -Check
+
+bash "$gen" -Description "a red fox in a snowy forest, watercolor style"
+
+bash "$gen" -Backend openai -Model gpt-image-1-mini -Description "a neon city skyline" -OutputPath "$HOME/Pictures/city.jpg"
+
+bash "$gen" -Backend pollinations -Description "a neon city skyline"
+
+bash "$gen" -Description "a paper boat" -OutputPath "$HOME/Desktop"
+
+bash "$gen" -FromFile "/path/to/generated.jpg" -Description "a paper boat" -OutputPath "$HOME/Pictures/boat.png"
+```
+
+The script does not open the image (neither does the PowerShell one). To view it: `open <path>` on macOS, `xdg-open <path>` on Linux.
+
+A self-test that does not call agy or the real APIs (it mocks them, and it checks the macOS `base64` / `sips` / `security` flags with stand-ins):
+
+```bash
+bash plugins/agy-imagegen/skills/image-generation/scripts/test-generate-image.sh
+```
+
+On a Mac, that same command also exercises the real script. It still does not talk to Google or OpenAI. Confirm a real `agy -p ... --output-format json` login and a real Keychain prompt yourself; see the report that came with this change.
 
 ### Parameters
 
@@ -238,9 +356,11 @@ The saved path is printed as the last line of output.
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | API base URL |
 | `IMAGEGEN_LOCAL_URL` | none | Base URL of a local OpenAI-compatible image server (enables `local`) |
 | `IMAGEGEN_LOCAL_MODEL` | none | Model name sent to the local server |
-| `AGY_IMAGE_DIR` | `<Pictures>\Generated` | Default save folder when no path is given |
-| `AGY_EXE` | `agy` on `PATH`, else `%LOCALAPPDATA%\agy\bin\agy.exe` | Path to the Antigravity CLI |
-| `AGY_BRAIN_DIR` | `~\.gemini\antigravity-cli\brain` | Where agy keeps generated images |
+| `AGY_IMAGE_DIR` | `Pictures/Generated` | Default save folder when no path is given. Windows: the Pictures folder. macOS: `~/Pictures/Generated`. Linux: XDG Pictures, else `~/Pictures/Generated` |
+| `AGY_EXE` | `agy` on `PATH`, else the platform default | Path to the Antigravity CLI. Windows default: `%LOCALAPPDATA%\agy\bin\agy.exe`. macOS and Linux: `~/.local/bin/agy`, then `/usr/local/bin/agy`, then `~/.config/Antigravity/bin/agy` |
+| `AGY_BRAIN_DIR` | `~/.gemini/antigravity-cli/brain` | Where agy keeps generated images. On Windows, `~` is `%USERPROFILE%` |
+| `IMAGEGEN_JSON_TOOL` | `python3`, else `node`, else `jq` | macOS/Linux only. Which tool reads and writes JSON |
+| `GEMINI_API_BASE` | `https://generativelanguage.googleapis.com` | macOS/Linux only. Override the Gemini API host |
 
 ## Repository layout
 
@@ -254,7 +374,10 @@ agy-imagegen/
 │   ├── .antigravity-plugin/plugin.json  # Antigravity manifest
 │   ├── skills/image-generation/
 │   │   ├── SKILL.md                  # tells the agent which flow to use
-│   │   └── scripts/generate-image.ps1
+│   │   └── scripts/
+│   │       ├── generate-image.ps1    # Windows
+│   │       ├── generate-image.sh     # macOS and Linux
+│   │       └── test-generate-image.sh
 │   └── mcp/                          # optional MCP server wrapping the script
 └── assets/                           # logo and example output
 ```
@@ -263,13 +386,18 @@ agy-imagegen/
 
 | Symptom | Fix |
 | --- | --- |
-| `agy not found` | Install the Antigravity CLI, or set `AGY_EXE`. Run `-Check` to see what is detected. |
+| `agy not found` | Install the Antigravity CLI, or set `AGY_EXE`. On macOS and Linux the installer puts it at `~/.local/bin/agy` and does not change `PATH`. Run `-Check`. |
+| `agy is not executable` | `chmod +x` the binary (or the helper script) and run it again. |
+| `Need python3, Node.js, or jq` | The macOS/Linux script needs one of those to parse JSON. Install `python3` or Node 18. |
 | `agy returned no usable JSON` | Run `agy` once interactively and sign in. |
 | `Not signed in to OpenAI` / `Gemini` | Run the script with `-Login` (or `-Login -Provider gemini`) once, or set `OPENAI_API_KEY` / `GEMINI_API_KEY`. |
 | Pollinations request failed (402 / 429) | The free anonymous tier has a usage limit and rate-limits (my second request in a row got `402 Payment Required`); wait a while or use another backend. |
 | `No image appeared in ...` | The backend answered but didn't generate an image. Try rewording the description. |
 | agy generated the image but it isn't at my path | Headless agy can't approve the copy command. Use the interactive session, or call the script directly. |
-| Script blocked by execution policy | Run with `powershell -ExecutionPolicy Bypass -File ...` or adjust your policy. |
+| Script blocked by execution policy | Windows only. Run with `powershell -ExecutionPolicy Bypass -File ...` or adjust your policy. |
+| `Permission denied` running the `.sh` script | Run it with `bash generate-image.sh ...`, or `chmod +x` it. |
+| Cannot convert to `.jpg` / no preview | On Linux install ImageMagick or `ffmpeg`. macOS uses `sips`, which is already there. |
+| Key saved as a plain file on Linux | `secret-tool` did not answer. Install `libsecret-tools` and a keyring, or leave the mode-0600 file. |
 | Timeout | Raise `-TimeoutSeconds`. Generation usually takes 30-90 s. |
 
 ## Notes
