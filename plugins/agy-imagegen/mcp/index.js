@@ -8,14 +8,15 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
-const SCRIPT_PATH = path.resolve(
+const SCRIPT_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
   "skills",
   "image-generation",
-  "scripts",
-  "generate-image.ps1"
+  "scripts"
 );
+const IS_WIN = process.platform === "win32";
+const SCRIPT_PATH = path.join(SCRIPT_DIR, IS_WIN ? "generate-image.ps1" : "generate-image.sh");
 
 // Hosts often give a tool call only ~60 s. Image generation can take longer, so a call waits up to
 // this long and otherwise returns a job id that check_image_job can collect later.
@@ -24,12 +25,14 @@ const MAX_PREVIEWS = 4;
 
 const server = new McpServer({
   name: "generate-image",
-  version: "1.4.0",
+  version: "1.5.0",
 });
 
-function runPowerShell(args) {
+function runHelper(args) {
+  const cmd = IS_WIN ? "powershell.exe" : "bash";
+  const cmdArgs = IS_WIN ? ["-NoProfile", "-File", SCRIPT_PATH, ...args] : [SCRIPT_PATH, ...args];
   return new Promise((resolve) => {
-    const proc = spawn("powershell.exe", ["-NoProfile", "-File", SCRIPT_PATH, ...args], { windowsHide: true });
+    const proc = spawn(cmd, cmdArgs, { windowsHide: true });
     let stdout = "";
     let stderr = "";
     proc.stdout.on("data", (c) => (stdout += c.toString()));
@@ -42,7 +45,7 @@ function runPowerShell(args) {
 // A small JPEG copy of each image, returned as MCP image content so the chat can display it.
 async function previewBlock(file) {
   try {
-    const r = await runPowerShell(["-PreviewFor", file]);
+    const r = await runHelper(["-PreviewFor", file]);
     const preview = r.stdout.trim().split(/\r?\n/).pop();
     if (preview && existsSync(preview)) {
       const data = readFileSync(preview).toString("base64");
@@ -96,7 +99,7 @@ const jobs = new Map();
 function startJob(args) {
   const id = randomUUID().slice(0, 8);
   const job = { startedAt: Date.now(), done: false, result: null };
-  job.promise = runPowerShell(args).then((r) => {
+  job.promise = runHelper(args).then((r) => {
     job.done = true;
     job.result = r;
     return r;
@@ -134,7 +137,7 @@ server.registerTool(
       "'local' (local OpenAI-compatible image server, IMAGEGEN_LOCAL_URL) or 'auto' (picks from the backends " +
       "the user enabled). Supports bulk (count, or descriptions for several different images) and " +
       "reference_images for inspiration/editing. Copies the results to output_path. If no output_path " +
-      "is given, saves to the default folder (<Pictures>\\Generated, or AGY_IMAGE_DIR) " +
+      "is given, saves to the default folder (Pictures/Generated, or AGY_IMAGE_DIR) " +
       "with an auto-generated filename. Returns the saved path(s) AND the image itself so it can be shown in the chat. " +
       "Generation can take a minute or more: if it isn't done within ~45 s this returns a job id; then call " +
       "check_image_job instead of generating again.",
@@ -146,7 +149,7 @@ server.registerTool(
         .string()
         .optional()
         .describe(
-          "Optional. Full destination path including filename, e.g. C:\\Users\\me\\Pictures\\fox.png. " +
+          "Optional. Full destination path including filename, e.g. /Users/me/Pictures/fox.png or C:\\Users\\me\\Pictures\\fox.png. " +
             "Omit it if the user didn't say where to save. Missing parent folders are created."
         ),
       backend: z
@@ -216,7 +219,7 @@ server.registerTool(
         content: [
           {
             type: "text",
-            text: `No job "${job_id}" (unknown, or this server restarted). Check the default folder (<Pictures>\\Generated) for the file before generating again.`,
+            text: `No job "${job_id}" (unknown, or this server restarted). Check the default folder (Pictures/Generated, or AGY_IMAGE_DIR) for the file before generating again.`,
           },
         ],
       };

@@ -1,0 +1,2 @@
+# The macOS/Linux helper must stay LF. A CRLF shebang breaks bash on both platforms.
+*.sh text eol=lf

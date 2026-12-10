@@ -1,8 +1,8 @@
 {
   "name": "agy-imagegen",
   "description": "Generate images with Gemini (Antigravity or API key), OpenAI (API key), the free Pollinations service or a local model, and save them where you want. Works in Claude Code, Codex and Antigravity.",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "author": { "name": "Jesse-Voo" },
   "license": "MIT",
-  "keywords": ["image-generation", "gemini", "antigravity", "agy", "windows"]
+  "keywords": ["image-generation", "gemini", "antigravity", "agy", "windows", "macos", "linux"]
 }
